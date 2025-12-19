@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quick Anonymous Poll</title>
+
+<style>
+:root { --bg:#0b0f19; --card:#121a2b; --text:#e8eefc; --muted:#9fb0d0; --accent:#58a6ff; --danger:#ff5d5d; }
+
+body{
+  margin:0; min-height:100vh;
+  display:flex; align-items:center; justify-content:center;
+  background: radial-gradient(1200px 600px at 50% 10%, #162143, var(--bg));
+  color:var(--text);
+  font:16px/1.35 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+}
+
+.card{
+  width:min(900px,92vw);
+  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:18px;
+  padding:24px 22px 18px;
+  box-shadow:0 10px 40px rgba(0,0,0,.35);
+}
+
+h1{margin:0 0 6px;font-size:22px;}
+p{margin:0 0 14px;color:var(--muted);}
+
+.poll{
+  background:rgba(0,0,0,.18);
+  border:1px solid rgba(255,255,255,.08);
+  border-radius:16px;
+  padding:18px;
+  position:relative;
+  min-height:260px;
+}
+
+/* fixed slots to prevent reflow */
+.option-slot{
+  height:72px;
+  margin-bottom:14px;
+  position:relative;
+}
+
+button{
+  width:100%;
+  height:72px;
+  border:0;
+  border-radius:14px;
+  padding:14px 16px;
+  cursor:pointer;
+  font-weight:700;
+  letter-spacing:.15px;
+  text-align:left;
+  user-select:none;
+}
+
+.btn1{background:linear-gradient(180deg,#ff7a7a,var(--danger));color:#230000;}
+.btn2{background:linear-gradient(180deg,#a7c7ff,var(--accent));color:#04152d;}
+.btn3{background:linear-gradient(180deg,#b8ffc8,#5fd38d);color:#062b17;}
+
+/* RESULTS MODAL */
+.modal-backdrop{
+  position:fixed; inset:0;
+  background:rgba(0,0,0,.62);
+  display:none;
+  align-items:center;
+  justify-content:center;
+  z-index:100;
+}
+
+.modal{
+  width:min(520px,92vw);
+  background:#0e1628;
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:18px;
+  padding:18px;
+  box-shadow:0 20px 70px rgba(0,0,0,.55);
+  position:relative;
+}
+
+.close{
+  position:absolute;
+  right:12px;
+  top:10px;
+  border-radius:12px;
+  padding:8px 10px;
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.12);
+  color:var(--text);
+  cursor:pointer;
+  font-weight:700;
+}
+
+canvas{display:block;margin:0 auto;}
+</style>
+</head>
+
+<body>
+<div class="card">
+  <h1>Quick anonymous poll</h1>
+  <p>What do you think about the new corporate wallpaper and lock screen?</p>
+
+  <div class="poll" id="pollArea">
+
+    <div class="option-slot">
+      <button class="btn1" id="btnHate">
+        I absolutely hate it and want to see this reversed immediately!
+      </button>
+    </div>
+
+    <div class="option-slot" id="cogSlot">
+      <button class="btn2" id="btnCog">
+        I don't mind being a corporate cog.
+      </button>
+    </div>
+
+    <div class="option-slot">
+      <button class="btn3" id="btnLike">
+        I actually like it. I hate feeling the pressure of trying to be an individual so it's better if somebody else takes control.
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- RESULTS -->
+<div class="modal-backdrop" id="results">
+  <div class="modal">
+    <button class="close" id="closeResults">✕</button>
+    <h2 style="margin-top:0">Results</h2>
+    <canvas id="pie" width="240" height="240"></canvas>
+    <p style="text-align:center;margin-top:10px; line-height:1.35">
+      <b>All employees:</b> 100%<br>
+      <small>I absolutely hate it and want to see this reversed immediately!</small>
+    </p>
+    <div style="margin-top:10px; font-size:14px; color:rgba(232,238,252,.85);">
+      <div style="display:flex; justify-content:space-between; gap:12px; padding:6px 4px; border-top:1px solid rgba(255,255,255,.10);">
+        <span>I absolutely hate it and want to see this reversed immediately!</span><b>100%</b>
+      </div>
+      <div style="display:flex; justify-content:space-between; gap:12px; padding:6px 4px; border-top:1px solid rgba(255,255,255,.10);">
+        <span>I don't mind being a corporate cog.</span><b>0%</b>
+      </div>
+      <div style="display:flex; justify-content:space-between; gap:12px; padding:6px 4px; border-top:1px solid rgba(255,255,255,.10); border-bottom:1px solid rgba(255,255,255,.10);">
+        <span>I actually like it… somebody else takes control.</span><b>0%</b>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const poll = document.getElementById('pollArea');
+  const btnHate = document.getElementById('btnHate');
+  const btnCog = document.getElementById('btnCog');
+  const btnLike = document.getElementById('btnLike');
+  const results = document.getElementById('results');
+  const closeResults = document.getElementById('closeResults');
+  const pie = document.getElementById('pie');
+  const ctx = pie.getContext('2d');
+
+  /* ========= RESULTS ========= */
+  btnHate.addEventListener('click', () => {
+    results.style.display = 'flex';
+    drawPie();
+  });
+
+  closeResults.addEventListener('click', () => {
+    results.style.display = 'none';
+  });
+
+  function drawPie(){
+    const w=pie.width,h=pie.height,cx=w/2,cy=h/2,r=Math.min(w,h)/2-10;
+    ctx.clearRect(0,0,w,h);
+
+    ctx.beginPath();
+    ctx.arc(cx,cy,r,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,.08)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx,cy,r,-Math.PI/2,Math.PI*1.5);
+    ctx.closePath();
+    ctx.fillStyle='rgba(255,93,93,.95)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx,cy,r*0.6,0,Math.PI*2);
+    ctx.fillStyle='#0e1628';
+    ctx.fill();
+
+    ctx.fillStyle='#e8eefc';
+    ctx.font='700 32px system-ui';
+    ctx.textAlign='center';
+    ctx.fillText('100%',cx,cy+8);
+  }
+
+  /* ========= OPTION 2 RUNNER (NO REFLOW) ========= */
+  let runner = null;
+
+  function spawnRunner(){
+    if (runner) return;
+
+    const r = btnCog.getBoundingClientRect();
+    const p = poll.getBoundingClientRect();
+
+    runner = btnCog.cloneNode(true);
+    runner.style.position='absolute';
+    runner.style.left=(r.left-p.left)+'px';
+    runner.style.top=(r.top-p.top)+'px';
+    runner.style.width=r.width+'px';
+    runner.style.height=r.height+'px';
+    runner.style.zIndex=10;
+
+    poll.appendChild(runner);
+    btnCog.style.visibility='hidden';
+
+    runner.addEventListener('mouseenter', flee);
+    runner.addEventListener('mousemove', flee);
+    runner.addEventListener('touchstart', flee, {passive:true});
+  }
+
+  function flee(){
+    spawnRunner();
+    const pr=poll.getBoundingClientRect();
+    const br=runner.getBoundingClientRect();
+    const pad=10;
+    runner.style.left=pad+Math.random()*(pr.width-br.width-pad)+'px';
+    runner.style.top=pad+Math.random()*(pr.height-br.height-pad)+'px';
+  }
+
+  btnCog.addEventListener('mouseenter', flee);
+  btnCog.addEventListener('touchstart', flee, {passive:true});
+
+  /* ========= OPTION 3 VANISH (INTENT ONLY) ========= */
+  let vanishTimer=null;
+  let vanished=false;
+
+  btnLike.addEventListener('pointerenter',()=>{
+    if(vanished) return;
+    vanishTimer=setTimeout(()=>{
+      vanished=true;
+      btnLike.style.opacity='0';
+      btnLike.style.pointerEvents='none';
+    },200);
+  });
+
+  btnLike.addEventListener('pointerleave',()=>{
+    clearTimeout(vanishTimer);
+  });
+
+})();
+</script>
+</body>
+</html>
